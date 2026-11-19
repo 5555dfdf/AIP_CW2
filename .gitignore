@@ -2,6 +2,9 @@
 /plantseg/
 /data/
 /datasets/
+/reproduced*/
+/artifacts/baseline/training_gallery.png
+/artifacts/final_evaluation/prediction_gallery.png
 *.zip
 *.tar
 *.tar.gz
@@ -14,6 +17,9 @@
 /runs/
 /wandb/
 *.pt
+!/artifacts/baseline/M1_frozen/best_model.pt
+!/artifacts/baseline/M2_finetune/best_model.pt
+!/artifacts/baseline/M3_weighted/best_model.pt
 *.pth
 *.ckpt
 *.safetensors

@@ -1,0 +1,5 @@
+{
+  "best_epoch": 17,
+  "best_val_macro_f1": 0.6217594598678214,
+  "elapsed_seconds": 927.2770225999993
+}

@@ -1,0 +1,11 @@
+﻿true_class,predicted_class,count,true_support
+wheat powdery mildew,corn northern leaf blight,8,34
+corn gray leaf spot,corn northern leaf blight,6,17
+tomato septoria leaf spot,tomato bacterial leaf spot,6,18
+wheat bacterial leaf streak (black chaff),wheat stripe rust,6,18
+banana black leaf streak,banana cordana leaf spot,5,23
+tomato early blight,tomato septoria leaf spot,5,32
+wheat bacterial leaf streak (black chaff),wheat septoria blotch,5,18
+apple mosaic virus,soybean mosaic,4,13
+potato early blight,tomato early blight,4,9
+soybean rust,soybean bacterial blight,4,14

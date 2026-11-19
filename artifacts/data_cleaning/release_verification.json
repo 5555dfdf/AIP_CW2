@@ -1,0 +1,20 @@
+{
+  "dataset": "PlantSeg",
+  "release": "v7",
+  "record_id": "17719108",
+  "doi": "10.5281/zenodo.17719108",
+  "publication_date": "2025-11-25",
+  "archive_name": "plantseg.zip",
+  "archive_bytes": 1057281724,
+  "archive_md5": "9358a66dff88cdd15c4fe009763c40a3",
+  "archive_sha256": "cbdfb273eb26fea93fda52bbfe4766cc31881feb3a1202b13e4d85e8a4c0bcfa",
+  "metadata_sha256": "03025e84fd4847e21a8cf1a7690b9c5ba40a933022f973df0a5611ffc0439fd2",
+  "audited_rgb_files": 4349,
+  "data_release_verified": true,
+  "record_url": "https://zenodo.org/records/17719108",
+  "metadata_api_url": "https://zenodo.org/api/records/17719108",
+  "download_url": "https://zenodo.org/records/17719108/files/plantseg.zip?download=1",
+  "verified_on": "2026-11-18",
+  "scope": "Verified the archive size and MD5 against the versioned record; checked Metadata.csv and every RGB file in audit_manifest.csv against both the original ZIP and the extracted local files using SHA-256. The audit covers all coursework host images before filtering, including excluded duplicates.",
+  "near_duplicates_checked": false
+}

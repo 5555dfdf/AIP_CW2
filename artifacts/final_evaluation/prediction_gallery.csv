@@ -1,0 +1,9 @@
+﻿record_id,relative_path,class_id,true_class,predicted_class_id,predicted_class,score,correct
+images/test/citrus_canker_352.jpg,images/test/citrus_canker_352.jpg,10,citrus canker,10,citrus canker,1.0,True
+images/test/corn_smut_google_0002.jpg,images/test/corn_smut_google_0002.jpg,15,corn smut,15,corn smut,1.0,True
+images/test/wheat_head_scab_Baidu_0053.jpg,images/test/wheat_head_scab_Baidu_0053.jpg,32,wheat head scab,32,wheat head scab,1.0,True
+images/test/wheat_loose_smut_Baidu_0023.jpg,images/test/wheat_loose_smut_Baidu_0023.jpg,34,wheat loose smut,34,wheat loose smut,1.0,True
+images/test/wheat_bacterial_leaf_streak_(black_chaff)_black_chaff (2).jpg,images/test/wheat_bacterial_leaf_streak_(black_chaff)_black_chaff (2).jpg,31,wheat bacterial leaf streak (black chaff),34,wheat loose smut,0.9994213581085204,False
+images/test/wheat_head_scab_Bing_0178.jpg,images/test/wheat_head_scab_Bing_0178.jpg,32,wheat head scab,34,wheat loose smut,0.9985080361366272,False
+images/test/tomato_bacterial_leaf_spot_71.jpg,images/test/tomato_bacterial_leaf_spot_71.jpg,24,tomato bacterial leaf spot,3,apple scab,0.9972221851348876,False
+images/test/corn_northern_leaf_blight_google_0069.jpg,images/test/corn_northern_leaf_blight_google_0069.jpg,13,corn northern leaf blight,36,wheat septoria blotch,0.9967737793922424,False
