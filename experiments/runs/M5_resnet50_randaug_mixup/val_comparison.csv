@@ -1,0 +1,2 @@
+﻿experiment,split,macro_f1,accuracy,balanced_accuracy,loss
+M5_resnet50_randaug_mixup,val,0.7599222667599033,0.8045454545454546,0.7694260197167175,0.925011560049924

@@ -42,6 +42,21 @@ notebook 是自包含的：在 Google Colab 或 Kaggle 中打开 `AIP_CW2.ipynb`
 
 按验证 Macro-F1 选定 M3（第 6 轮）；M2 在最终测试上的 Macro-F1 更高。完整数据见 `artifacts/final_evaluation/test_comparison.csv`、`top_test_confusions.csv` 与 `report_results_notes.md`。
 
+## 后续实验：更强模型与增强（`experiments/`，尚未并入主 notebook）
+
+> 新发现，待后续合并进 `AIP_CW2.ipynb` 与 `report/`。
+
+在本地 conda 环境 `ads305` 下用独立脚本 `experiments/` 做了进一步探索，复用同一份冻结数据与「验证 Macro-F1 选模、锁定后才读测试集」的协议。相对原方案的主要改动：ResNet-50 替代 ResNet-18、RandAugment + RandomResizedCrop + RandomErasing 强增强、MixUp/CutMix、label smoothing、cosine 调度、以及 224→384 分辨率。
+
+| 实验 | 验证 Macro-F1 | 测试 Macro-F1 | 测试准确率 | 测试平衡准确率 |
+| --- | ---: | ---: | ---: | ---: |
+| M4：ResNet-50 @224（强增强，无 mixup） | 0.7704 | 0.7246 | 76.12% | 71.74% |
+| M5：ResNet-50 @224（+ MixUp/CutMix） | 0.7599 | 0.7359 | 78.12% | 73.21% |
+| M6：ResNet-50 @384（+ MixUp/CutMix） | **0.8067** | **0.7919** | **82.50%** | **78.17%** |
+| M5+M6 集成（平均 softmax） | 0.7894 | 0.7930 | 82.75% | 78.43% |
+
+**结论**：相对原 M2（测试 Macro-F1 0.6091），M6 提升 **+18.3 个百分点**、准确率 65.00%→82.50%，且验证→测试衰减仅约 1.5 个点。贡献分解：换 ResNet-50 + 强增强（M2→M4，+11.6）、MixUp/CutMix（M4→M5，+1.1，主要改善泛化）、384 分辨率（M5→M6，+5.6）；集成因成员模型高度相似增益极小（+0.1）。完整结果与复现命令见 `experiments/README.md` 与 `experiments/results_summary.csv`。
+
 ## 数据与实验协议
 
 - **数据**：PlantSeg v7（DOI `10.5281/zenodo.17719108`）。下载地址、归档大小与 SHA-256 记录在 `artifacts/data_cleaning/release_verification.json`。
@@ -55,6 +70,7 @@ notebook 是自包含的：在 Google Colab 或 Kaggle 中打开 `AIP_CW2.ipynb`
 ```
 AIP_CW2.ipynb            主 notebook（数据获取 → 清洗 → 探索 → 训练 → 评估）
 report/                  五页报告（LaTeX 源 + PDF + 报告用图）
+experiments/             独立实验框架（train/evaluate/ensemble + configs + runs，见上）
 artifacts/
   data_cleaning/         清洗清单、类别映射、分集计数、校验记录
   baseline/              各模型权重、config、history、学习曲线

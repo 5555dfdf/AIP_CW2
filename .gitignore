@@ -19,6 +19,7 @@
 /checkpoints/
 /runs/
 /wandb/
+/.torch_cache/
 *.pt
 !/artifacts/baseline/M1_frozen/best_model.pt
 !/artifacts/baseline/M2_finetune/best_model.pt
