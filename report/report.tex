@@ -1,0 +1,166 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.15cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\usepackage{setspace}
+\setstretch{1.02}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\begin{document}
+
+% ---------- Title block ----------
+\begin{center}
+{\LARGE\bfseries Plant Disease Recognition in the Wild}\\[4pt]
+{\large CNN Image Classification (Option~1)}\\[6pt]
+{\normalsize AIP304 Coursework 2 --- [Student Name], [Student ID]}\\[2pt]
+{\small [Add all team members and IDs here if a team]}
+\end{center}
+\vspace{-2pt}
+
+% ---------- 1. Problem and motivation ----------
+\section{Problem and motivation}
+Plant diseases cause substantial yield losses, but expert inspection is slow and does not scale to the field. This coursework builds and evaluates a machine-learning system that recognises plant diseases from photographs taken in varied real-world conditions. We select \emph{Option~1}, the standard closed-set task: given a single RGB photograph, predict one of 43 ``host--disease'' categories (e.g.\ \emph{potato late blight} and \emph{tomato late blight} are distinct classes). The core challenge is visual discrimination under natural variation---similar symptoms across diseases, small lesions, cluttered backgrounds, and severe class imbalance. We therefore (i) audit and deduplicate the data, (ii) train a majority-class baseline and an ImageNet-pretrained ResNet-18, and (iii) study two controlled changes---fine-tuning and inverse-square-root class weighting---selecting the final model by validation macro-F1 before any test-set use.
+
+% ---------- 2. Related work ----------
+\section{Related work}
+Transfer learning from ImageNet-pretrained convolutional networks is the standard starting point for fine-grained image classification, and the official PyTorch tutorial documents the freeze-then-fine-tune recipe we follow \cite{chilamkurthy2025}. Residual networks \cite{he2016} remain a strong default backbone for small training budgets. The data come from PlantSeg v7 \cite{wei2025}, a large-scale in-the-wild plant-disease segmentation dataset whose 2026 data descriptor \cite{wei2026} reports 7{,}774 images across 34 hosts and 115 host--disease categories; we use the prescribed nine-host, 43-class coursework subset. Class imbalance is a known difficulty in such datasets, motivating our class-weighted loss.
+
+% ---------- 3. Data and protocol ----------
+\section{Data and experimental protocol}
+\textbf{Dataset.} We use PlantSeg v7 (released 25 November 2025), downloaded from the versioned Zenodo record \cite{wei2025}. From the released metadata we retain the nine required hosts (apple, banana, citrus, corn, potato, soybean, tomato, wheat, zucchini), giving 43 host--disease classes, and keep the supplied $\sim$70/10/20 train/validation/test partition.
+
+\textbf{Audit and cleaning.} We compute a SHA-256 of every file \emph{and} of its decoded RGB pixels (fixed width/height header, no EXIF transpose, no resampling), then merge records connected by either hash with a union-find structure. Every member of an exact-duplicate group is excluded, including groups that span partitions or conflict in label. Of 4{,}349 candidate images, 329 were excluded (162 duplicate groups; 73 cross-split, 34 label-conflicting), leaving 4{,}020 images with all 43 classes present in every split (Table~\ref{tab:splits}). Every candidate file decoded successfully (0 unreadable). Possible near-duplicates were \emph{not} checked; we flag this as a limitation.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Split & Before & After cleaning & Excluded \\
+\midrule
+Training   & 3{,}007 & 2{,}780 & 227 \\
+Validation &   475   &   440   &  35 \\
+Test       &   867   &   800   &  67 \\
+\midrule
+Total      & 4{,}349 & 4{,}020 & 329 \\
+\bottomrule
+\end{tabular}
+\caption{Image counts before and after duplicate removal. All 43 classes remain in every split.}
+\label{tab:splits}
+\end{table}
+
+\textbf{Leakage prevention and consistency.} A frozen manifest (record id, label, partition) is written once and shared by all models; class-bearing filenames and metadata are never used as inputs. Preprocessing statistics come from the documented ImageNet transforms of the pretrained weights; augmentation copies stay with their training image. All validation/test evaluation uses deterministic transforms, \texttt{eval()} mode and disabled gradients. The final configuration is frozen on validation before the test set is read, and test results are not used for tuning.
+
+\textbf{Class imbalance.} Training counts range from 17 (banana cordana leaf spot) to 222 (citrus canker), a 13.1$\times$ ratio (Fig.~\ref{fig:freq}). Beyond imbalance, the photographs vary widely in framing and background (Fig.~\ref{fig:examples}): small lesions such as the tiny rust pustules on the wheat leaf occupy only a few pixels after resizing to $224\times224$; apple scab is often photographed as fruit against a cluttered orchard background; and tomato early blight produces dark lesions with yellow halos that resemble other leaf-spot diseases such as tomato septoria leaf spot, a class the model frequently confuses (Section~5).
+
+% ---------- 4. Method ----------
+\section{Method}
+The three learned models (M1--M3) classify a $224\times224$ input with a ResNet-18 \cite{he2016} initialised from ImageNet-1k V1 weights, followed by a new 43-way linear head; M0 is a trivial majority-class baseline that does not use the network. Images are resized to $224\times224$ with aspect-ratio-preserving padding (no centre crop, so symptoms are not removed) and normalised with the ImageNet mean/std. Training uses random horizontal flip; evaluation uses no augmentation. Optimisation is AdamW ($\text{lr}=10^{-3}$ head, weight decay $10^{-4}$), batch size 16, 20 epochs, seed 42, selecting the checkpoint with the highest validation macro-F1 (earliest epoch on ties).
+
+We compare four configurations, changing one factor at a time:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt,topsep=1pt]
+\item \textbf{M0 -- majority class}: always predict the training-set majority class (a trivial lower bound).
+\item \textbf{M1 -- frozen backbone}: freeze the backbone, train only the linear head.
+\item \textbf{M2 -- fine-tuned}: unfreeze the backbone (backbone $\text{lr}=10^{-4}$), keeping batch-norm statistics fixed and its affine parameters trainable.
+\item \textbf{M3 -- fine-tuned + class weighting}: identical to M2 except the training loss is weighted by $w_c = 1/\sqrt{n_c}$ (mean-normalised), where $n_c$ is the training count of class $c$.
+\end{itemize}
+
+\textbf{Metrics.} Macro-F1 is the mean of per-class F1 (the primary metric, giving rare classes equal weight); we also report top-1 accuracy, balanced accuracy (mean recall), per-class precision/recall/F1/support, and confusion matrices. Classes with no evaluation support are counted as 0 for macro-F1.
+
+% ---------- 5. Experiments and results ----------
+\section{Experiments and results}
+Table~\ref{tab:results} summarises validation and test performance. M3 is selected by validation macro-F1 and is therefore the reported final model; M0--M2 are baselines/ablations evaluated under the same frozen test protocol.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{l c rrr rrr}
+\toprule
+ & Best & \multicolumn{3}{c}{Validation} & \multicolumn{3}{c}{Test} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}
+Model & epoch & Macro-F1 & Acc. & Bal.\ acc. & Macro-F1 & Acc. & Bal.\ acc. \\
+\midrule
+M0 majority   & --  & 0.0032 & 0.0750 & 0.0233 & 0.0034 & 0.0800 & 0.0233 \\
+M1 frozen     & 19  & 0.6272 & 0.6705 & 0.6282 & 0.5598 & 0.6038 & 0.5508 \\
+M2 fine-tuned & 17  & 0.6218 & 0.6841 & 0.6288 & \textbf{0.6091} & 0.6500 & 0.6044 \\
+M3 + weighting & 6  & \textbf{0.6423} & 0.7045 & 0.6713 & 0.5943 & \textbf{0.6550} & \textbf{0.6093} \\
+\bottomrule
+\end{tabular}
+\caption{Validation and test metrics (800 test images). Bold = best per column; M3 is the validation-selected model.}
+\label{tab:results}
+\end{table}
+
+\textbf{Controlled changes.} (1) Fine-tuning (M1$\to$M2) raises validation accuracy but slightly lowers validation macro-F1, while markedly improving test macro-F1 (0.560$\to$0.609) and test accuracy (60.4\%$\to$65.0\%). (2) Class weighting (M2$\to$M3) raises validation macro-F1 by 2.05 percentage points (0.6218$\to$0.6423) and balanced accuracy (0.6288$\to$0.6713), as intended for rare classes. On the test set, M3 classifies four more images correctly than M2 (524 vs.\ 520) and improves balanced accuracy by 0.49 points, but its test macro-F1 is 1.48 points lower. This divergence is expected: balanced accuracy averages recall, whereas macro-F1 also penalises lowered precision on classes that weighting ``pulls toward''. The weighting gain transfers to the test \emph{accuracy/recall} but not to the primary macro-F1 metric in this single-seed comparison; we retain M3 as the validation-selected model and report M2's higher test macro-F1 as a comparison result.
+
+\textbf{Error analysis (M3).} The most frequent directed error is wheat powdery mildew predicted as corn northern leaf blight (8 of 34); a within-host example is tomato septoria leaf spot predicted as tomato bacterial leaf spot (6 of 18). Wheat bacterial leaf streak (black chaff) is never recognised (0 of 18), most often predicted as wheat stripe rust (6) or wheat septoria blotch (5); these should be inspected visually before attributing the confusion to symptom similarity. Fig.~\ref{fig:gallery} deliberately shows high-scoring cases, including an incorrect tomato bacterial leaf spot predicted as apple scab with softmax 0.9972---evidence that a large model score does not guarantee correctness.
+
+% ---------- Figures ----------
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.60\linewidth]{figures/class_frequencies.png}
+\caption{Class imbalance after cleaning: training counts per class (43 classes).}
+\label{fig:freq}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.96\linewidth]{figures/training_examples.png}
+\caption{Representative training images illustrating the classification challenges: (a) small wheat-leaf-rust pustules, (b) apple scab against a cluttered orchard background, and (c) tomato early blight lesions that resemble other leaf-spot diseases.}
+\label{fig:examples}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../artifacts/baseline/M3_weighted/learning_curves.png}
+\caption{M3 (selected model) training/validation loss and macro-F1 over 20 epochs; the dashed line marks the selected epoch 6.}
+\label{fig:curves}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\linewidth]{figures/confusion_subset.png}
+\caption{Test confusion matrix for the 16 classes involved in the 10 most-frequent misclassification pairs (M3). The full $43\times43$ matrix is retained in the notebook.}
+\label{fig:conf}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../artifacts/final_evaluation/prediction_gallery.png}
+\caption{Prediction gallery for M3: four high-scoring correct and four incorrect test examples, with true/predicted class and softmax score. All images are PlantSeg v7 test images \cite{wei2025}; per-image source URLs and licences are recorded in the cleaning manifest.}
+\label{fig:gallery}
+\end{figure}
+
+% ---------- 6. Interpretation and limitations ----------
+\section{Interpretation and limitations}
+Transfer learning from ImageNet reaches a test macro-F1 of 0.594 (M3) and test accuracy of 65.5\% on 43 fine-grained classes with only $\sim$2.8k training images, a large gain over the 8.0\% majority baseline. Fine-tuning helps the most on the primary test macro-F1. In this single-seed comparison, class weighting raised validation macro-F1 by 2.05 points and balanced accuracy, but its benefit did not transfer to the test macro-F1. Limitations: (i) near-duplicate leakage was not checked, so some training/test similarity may inflate results; (ii) only one seed and one backbone were used; (iii) the single high-scoring failure is illustrative and does not estimate the error frequency; (iv) conclusions are proportionate to a single-seed comparison and should not be over-interpreted.
+
+% ---------- AI disclosure and contributions ----------
+\section{AI-use disclosure}
+\texttt{[DRAFT -- review and edit before submission]} An AI assistant (a large language model coding/writing assistant) was used to help draft parts of the notebook code and this report, and to suggest report structure and references. All model architectures, training procedures, data-audit logic, and every result were reviewed, executed, and verified by the author(s); the notebook was run end-to-end in the submitted environment and all figures and tables in this report are regenerated by that notebook. \texttt{[Adjust tool names, versions, and tasks to match what was actually used.]}
+
+\vspace{2pt}
+\noindent\textbf{Contribution statement.} {\itshape [Placeholder: add per-member contributions for a team submission, or state ``Individual submission''. All members confirm they understand the submitted work.]}
+
+% ---------- References ----------
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\small
+\bibitem{chilamkurthy2025} S.~Chilamkurthy, ``Transfer learning for computer vision tutorial,'' \emph{PyTorch}, Jan.~27, 2025. [Online]. Available: \url{https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html} (accessed Nov.~2026).
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren and J.~Sun, ``Deep residual learning for image recognition,'' \emph{2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, Las Vegas, NV, USA, 2016, pp.~770--778, doi: \url{10.1109/CVPR.2016.90}.
+\bibitem{wei2025} T.~Wei, Z.~Chen, X.~Yu, S.~C.~Chapman, P.~Melloy and Z.~Huang, ``A large-scale in-the-wild dataset for plant disease segmentation (version v7),'' Zenodo, Nov.~25, 2025, doi: \url{10.5281/zenodo.17719108}.
+\bibitem{wei2026} T.~Wei, Z.~Chen, X.~Yu, S.~C.~Chapman, P.~Melloy and Z.~Huang, ``A large-scale in-the-wild dataset for plant disease segmentation,'' \emph{Scientific Data}, vol.~13, Art.~no.~205, Feb.~2026, doi: \url{10.1038/s41597-025-06513-4}.
+\end{thebibliography}
+
+\end{document}
