@@ -1,0 +1,162 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.15cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[nopatch=footnote]{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\usepackage{setspace}
+\setstretch{1.02}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Plant Disease Recognition in the Wild}\\[4pt]
+{\large CNN Image Classification (Option~1)}\\[6pt]
+{\normalsize AIP304 Coursework 2 --- Minghao Lin (2361282), [Member 2 name (ID)], [Member 3 name (ID)]}
+\end{center}
+\vspace{-2pt}
+
+\section{Problem and motivation}
+Plant disease diagnosis in the field is still done by eye, one leaf at a time, and does not scale to large plantings. We therefore build a closed-set classifier that, given one RGB photograph, predicts one of 43 host--disease classes; potato late blight and tomato late blight are distinct labels. Small lesions, varied backgrounds and similar symptoms across diseases make field images difficult to classify (Figure~\ref{fig:examples}).
+
+\section{Related work}
+We use ImageNet transfer learning with residual networks \cite{he}, beginning with a frozen feature extractor before fine-tuning it \cite{torchguide}. PlantSeg v7 \cite{plantseg,descriptor} contains 7,774 photographs across 34 hosts and 115 host--disease categories. We use the prescribed nine-host subset.
+
+\section{Data and experimental protocol}
+\textbf{Audit and cleaning.} We kept the supplied train, validation and test partitions and verified the versioned release in Google Colab. We hashed both the file bytes and the decoded RGB pixels with SHA-256. We joined records that shared either hash and removed every member of an exact duplicate group. This excluded 329 images from 162 groups, including 73 groups spanning partitions and 34 groups containing conflicting labels. All images decoded successfully. All models use the same frozen manifest and class mapping.
+
+\begin{table}[!h]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Split & Before audit & Retained & Excluded \\
+\midrule
+Train & 3,007 & 2,780 & 227 \\
+Validation & 475 & 440 & 35 \\
+Test & 867 & 800 & 67 \\
+\midrule
+Total & 4,349 & 4,020 & 329 \\
+\bottomrule
+\end{tabular}
+\caption{Image counts before and after duplicate removal. All 43 classes remain in every split.}
+\end{table}
+
+\textbf{Evaluation protocol.} Only training images contribute to learning and class weights. Models receive RGB pixels. Validation and test use a fixed class order, deterministic resizing and padding, evaluation mode and disabled gradients. We choose the final model by validation macro-F1 and freeze checkpoints before comparing test results. Undefined per-class metrics are set to zero.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.87\linewidth]{training_examples.png}
+\caption{Three PlantSeg v7 training images. Small rust pustules, clutter around apple scab and similar patterns among leaf spots illustrate the task. The manifest records image sources and licences.}
+\label{fig:examples}
+\end{figure}
+
+\textbf{Class imbalance.} Training class counts range from 17 to 222, a ratio of about 13.1 to 1 (Figure~\ref{fig:freq}).
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=0.87\linewidth]{class_frequencies.png}
+\caption{Training images per class after cleaning (43 classes). Counts range from 17 (banana cordana leaf spot) to 222 (citrus canker), a 13.1$\times$ ratio.}
+\label{fig:freq}
+\end{figure}
+
+\clearpage
+\section{Method}
+\textbf{Baselines (M0--M3).} M0 predicts the most common training class, citrus canker. M1--M3 initialise ResNet-18 with torchvision's \texttt{IMAGENET1K\_V1} weights and a new 43-way head. We resize and pad images to $224\times224$ to retain the full field of view, apply random horizontal flips during training and use ImageNet normalisation. M1 trains only the head. M2 fine-tunes the backbone with fixed batch-normalisation running statistics and trainable affine parameters. M3 adds weighted cross-entropy with class weight proportional to $1/\sqrt{n_c}$, where $n_c$ is the training count of class $c$. M1--M3 train for 20 epochs with batch size 16.
+
+\textbf{ResNet-50 experiments (M4--M6).} M4--M6 fine-tune ResNet-50 from torchvision's \texttt{DEFAULT} ImageNet weights (\texttt{IMAGENET1K\_V2}). Training uses random resized crops (area scale 0.5--1.0), flips, RandAugment (two operations, magnitude nine) \cite{randaugment}, random erasing (probability 0.25) and label smoothing (0.1). Evaluation uses padding to retain edge lesions. M5 adds MixUp and CutMix, selecting the two with equal probability and using Beta distribution shape parameters 0.2 and 1.0, respectively \cite{mixup,cutmix}. M6 raises resolution to $384\times384$, reduces batch size from 16 to 8 and uses automatic mixed precision to fit GPU memory.
+
+\textbf{Optimisation.} We use AdamW with head learning rate $10^{-3}$, backbone learning rate $10^{-4}$ where trained, and weight decay $10^{-4}$. M4--M6 have a 40-epoch budget, two epochs of warm-up followed by cosine decay, and early stopping after ten epochs without validation macro-F1 improvement. We retain the earliest epoch on ties.
+
+\section{Experiments and results}
+\begin{table}[!h]
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & Validation & \multicolumn{3}{c}{Test} \\
+\cmidrule(lr){3-3}\cmidrule(lr){4-6}
+Model & Best epoch & Macro-F1 & Macro-F1 & Acc. & Bal. acc. \\
+\midrule
+M0 Majority class & --- & 0.0032 & 0.0034 &  8.00\% &  2.33\% \\
+M1 Frozen ResNet-18 & 19 & 0.6277 & 0.5598 & 60.38\% & 55.08\% \\
+M2 Fine-tuned ResNet-18 & 16 & 0.6573 & 0.5948 & 64.75\% & 59.57\% \\
+M3 Class weighting & 11 & 0.6654 & 0.6104 & 66.88\% & 61.01\% \\
+M4 ResNet-50 + augmentation & 10 & 0.7410 & 0.7315 & 76.88\% & 72.85\% \\
+M5 MixUp + CutMix & 25 & 0.7608 & 0.7479 & 78.38\% & 74.25\% \\
+\textbf{M6 384 px + AMP} & \textbf{21} & \textbf{0.7912} & \textbf{0.7812} & \textbf{80.88\%} & \textbf{76.75\%} \\
+\bottomrule
+\end{tabular}
+\caption{Validation and test results for M0--M6 (440 validation and 800 test images). Bold marks the model selected on validation macro-F1. Balanced accuracy is mean recall across classes; macro-F1 averages per-class F1 scores.}
+\end{table}
+
+\textbf{Controlled comparisons.} Fine-tuning (M1 to M2) improved test macro-F1 by 3.50 percentage points. Class weighting (M2 to M3) added 1.56 points, with test balanced accuracy rising from 59.57\% to 61.01\%. Adding MixUp and CutMix (M4 to M5) increased test macro-F1 by 1.64 points. M6 gained another 3.33 points over M5. Resolution, batch size and precision changed together in that comparison. We selected M6 at epoch 21 with validation macro-F1 of 0.7912. It correctly classified 647 of 800 test images.
+
+\clearpage
+\section{Learning and error analysis}
+M6 stopped at epoch 31, ten epochs after its validation peak. Figure~\ref{fig:train} shows how validation macro-F1 changed over training. Training loss uses mixed images and labels and label smoothing. Validation loss uses ordinary cross-entropy on unaugmented images.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\linewidth]{selected_training.png}
+\caption{M6 learning curves from the Colab run. The dashed line marks the selected checkpoint at epoch 21.}
+\label{fig:train}
+\end{figure}
+
+The most common directed error was corn gray leaf spot predicted as corn northern leaf blight (seven images), and apple black rot was predicted as apple scab six times; several frequent confusions stayed within the same host, showing that separating diseases on one host remains hard. As a representative success, the saved M6 checkpoint correctly classifies a held-out citrus canker photograph in the inference demonstration (Section 30). The notebook retains the full $43\times43$ confusion matrix (Section 28) and per-class precision, recall, F1 and support (Section 29); the report shows the most-confused subset in Figure~\ref{fig:conf}.
+
+\begin{figure}[!h]
+\centering
+\includegraphics[width=\linewidth]{selected_top_confusions.png}
+\caption{Six most frequent directed errors among the 800 M6 test predictions. Labels give the true class followed by the predicted class.}
+\label{fig:conf}
+\end{figure}
+
+\section{Limitations}
+The audit targeted exact matches. Cropped or slightly altered copies may remain across partitions. A follow-up could screen candidate duplicates with perceptual hashes and review matches before training. The results come from one seed and one fixed split, so measured effects are descriptive. M4 combines a backbone change and several training changes, which limits what can be attributed to the architecture.
+
+\clearpage
+\section{Reproducibility and demonstration}
+All experiments were trained and evaluated in Google Colab on an NVIDIA Tesla T4 (Python 3.13, PyTorch 2.14.1, torchvision 0.29.1, CUDA 13.0, seed 42). Training times exclude data preparation and final testing. Running the notebook regenerates the results and figures. Section 30 demonstrates inference on a held-out image using the saved M6 weights and the same test preprocessing.
+
+\begin{table}[!h]
+\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & M1 & M2 & M3 & M4 & M5 & M6 \\
+\midrule
+Training time (min) & 15.02 & 18.55 & 18.61 & 26.07 & 44.77 & 50.19 \\
+Epochs run & 20 & 20 & 20 & 20 & 35 & 31 \\
+\bottomrule
+\end{tabular}
+\caption{Recorded Colab training times and stopping epochs. The six main runs total about 2 hours 53 minutes.}
+\end{table}
+
+\section*{AI-use disclosure and contributions}
+DeepSeek (deepseek-v4-pro), an AI assistant, helped draft and edit the notebook code and this report, check the Colab outputs, and draft the video script and figures from the saved logs. All reported numbers were verified against the notebook's saved tables and training logs, and the demonstration weights were checked against the Colab selection record before running inference. The authors reviewed all output and take responsibility for its correctness, citations, and reproducibility.
+
+\textbf{Contributions.} Minghao Lin, [Member 2], and [Member 3] contributed equally to implementation, experiments, analysis, writing, and the demonstration. All members reviewed the notebook and confirm they understand the submitted work.
+
+\begin{thebibliography}{9}
+\small
+\setlength{\itemsep}{1pt}
+\bibitem{he} K. He, X. Zhang, S. Ren and J. Sun. Deep Residual Learning for Image Recognition. \emph{CVPR}, 2016. \url{https://doi.org/10.1109/CVPR.2016.90}
+\bibitem{torchguide} S. Chilamkurthy. Transfer Learning for Computer Vision Tutorial. \emph{PyTorch Tutorials}, 2025. \url{https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html}
+\bibitem{plantseg} T. Wei, Z. Chen, X. Yu, S. C. Chapman, P. Melloy and Z. Huang. A Large-Scale In-the-Wild Dataset for Plant Disease Segmentation (Version v7). \emph{Zenodo}, 2025. \url{https://doi.org/10.5281/zenodo.17719108}
+\bibitem{descriptor} T. Wei, Z. Chen, X. Yu, S. C. Chapman, P. Melloy and Z. Huang. A Large-Scale In-the-Wild Dataset for Plant Disease Segmentation. \emph{Scientific Data}, 13, Art. 205, 2026. \url{https://doi.org/10.1038/s41597-025-06513-4}
+\bibitem{randaugment} E. D. Cubuk, B. Zoph, J. Shlens and Q. V. Le. RandAugment: Practical Automated Data Augmentation with a Reduced Search Space. \emph{CVPR Workshops}, 2020. \url{https://arxiv.org/abs/1909.13719}
+\bibitem{mixup} H. Zhang, M. Cisse, Y. N. Dauphin and D. Lopez-Paz. mixup: Beyond Empirical Risk Minimization. \emph{ICLR}, 2018. \url{https://arxiv.org/abs/1710.09412}
+\bibitem{cutmix} S. Yun, D. Han, S. J. Oh, S. Chun, J. Choe and Y. Yoo. CutMix: Regularization Strategy to Train Strong Classifiers with Localizable Features. \emph{ICCV}, 2019. \url{https://arxiv.org/abs/1905.04899}
+\end{thebibliography}
+\end{document}
